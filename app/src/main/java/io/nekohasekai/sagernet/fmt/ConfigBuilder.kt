@@ -300,6 +300,13 @@ fun buildConfig(
                     tagOut = selectorName(bean.displayName())
                 }
 
+                // Share the entry hop before wiring detour. Otherwise a chain that
+                // reuses a node already selected on its own points at a tag that
+                // is never added, and sing-box reports a missing dependency.
+                val sharedEntry = resolveSharedEntryTag(
+                    needGlobal, tagOut, proxyEntity.id, globalOutbounds
+                )
+                tagOut = sharedEntry.tag
 
                 // chain rules
                 if (index > 0) {
@@ -317,14 +324,7 @@ fun buildConfig(
                     chainTagOut = tagOut
                 }
 
-                // now tagOut is determined
-                if (needGlobal) {
-                    globalOutbounds[proxyEntity.id]?.let {
-                        if (index == 0) chainTagOut = it // single, duplicate chain
-                        return@forEachIndexed
-                    }
-                    globalOutbounds[proxyEntity.id] = tagOut
-                }
+                if (sharedEntry.alreadyEmitted) return@forEachIndexed
 
                 if (proxyEntity.needExternal()) { // externel outbound
                     val localPort = mkPort()
