@@ -1,14 +1,13 @@
 package io.nekohasekai.sagernet.fmt
 
 /**
- * Tag chosen for one hop, and whether an outbound with that tag is already in the config.
+ * Tag for one hop. [alreadyEmitted] is always false: the caller writes an outbound
+ * with [tag].
  *
- * The entry hop (the profile closest to the device, last in the resolved chain) is emitted
- * once. A later chain that dials through the same profile must depend on that existing tag.
- * Leaving the detour on the unused "g-<id>" tag makes sing-box refuse to start:
- * dependency[...] not found for outbound[...]. That is what happens when a node is selected
- * on its own after it has also been added to a chain (selector group, or a route that uses
- * the chain).
+ * A later chain must not reuse an earlier tag. In a selector group that tag is often
+ * the profile display name, and pointing `detour` at it makes sing-box fail with
+ * `dependency[<display name>] not found for outbound[g-<id>]`. If [proposedTag] was
+ * already used, a numeric suffix keeps the new outbound unique.
  */
 internal data class SharedEntryHop(
     val tag: String,
@@ -16,14 +15,14 @@ internal data class SharedEntryHop(
 )
 
 internal fun resolveSharedEntryTag(
-    isEntry: Boolean,
     proposedTag: String,
-    proxyId: Long,
-    globalOutbounds: MutableMap<Long, String>,
+    usedTags: MutableSet<String>,
 ): SharedEntryHop {
-    if (!isEntry) return SharedEntryHop(proposedTag, false)
-    val existing = globalOutbounds[proxyId]
-    if (existing != null) return SharedEntryHop(existing, true)
-    globalOutbounds[proxyId] = proposedTag
-    return SharedEntryHop(proposedTag, false)
+    var tag = proposedTag
+    var suffix = 2
+    while (!usedTags.add(tag)) {
+        tag = "$proposedTag-$suffix"
+        suffix++
+    }
+    return SharedEntryHop(tag, false)
 }

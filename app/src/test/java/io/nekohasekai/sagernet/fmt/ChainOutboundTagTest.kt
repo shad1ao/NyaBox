@@ -2,78 +2,50 @@ package io.nekohasekai.sagernet.fmt
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChainOutboundTagTest {
 
     @Test
-    fun selectedNodeThatIsAlsoAChainEntryKeepsItsRealTag() {
-        val globals = hashMapOf<Long, String>()
+    fun chainEntryDoesNotReuseASelectorDisplayName() {
+        val used = hashSetOf<String>()
 
-        // The Trojan node is selected on its own. Selector groups tag that
-        // outbound with the profile name; a normal connect tags it "proxy".
-        val selected = resolveSharedEntryTag(
-            isEntry = true,
-            proposedTag = "自己",
-            proxyId = 7L,
-            globalOutbounds = globals,
-        )
-        assertEquals("自己", selected.tag)
+        // Selector groups tag the standalone node with its display name.
+        val selected = resolveSharedEntryTag("日本东京 0.8x Cornseed 1", used)
+        assertEquals("日本东京 0.8x Cornseed 1", selected.tag)
         assertFalse(selected.alreadyEmitted)
 
-        // The same node is the entry of chain "链式". The builder would propose
-        // "g-7" and then skip emitting it. The previous hop's detour must use
-        // "自己", the tag that was actually written.
-        val chained = resolveSharedEntryTag(
-            isEntry = true,
-            proposedTag = "g-7",
-            proxyId = 7L,
-            globalOutbounds = globals,
-        )
-        assertEquals("自己", chained.tag)
-        assertTrue(chained.alreadyEmitted)
-        assertEquals("自己", globals[7L])
+        // The same node is later the entry of a chain. The detour must name
+        // g-20, which this hop emits. Reusing the display name makes sing-box
+        // report dependency[日本东京 0.8x Cornseed 1] not found for outbound[g-15].
+        val chained = resolveSharedEntryTag("g-20", used)
+        assertEquals("g-20", chained.tag)
+        assertFalse(chained.alreadyEmitted)
+        assertEquals(setOf("日本东京 0.8x Cornseed 1", "g-20"), used)
     }
 
     @Test
-    fun activeProxyTagIsWhatTheChainDependsOn() {
-        val globals = hashMapOf<Long, String>()
-        val selected = resolveSharedEntryTag(true, "proxy", 7L, globals)
-        assertEquals("proxy", selected.tag)
-
-        val chained = resolveSharedEntryTag(true, "g-7", 7L, globals)
-        assertEquals("proxy", chained.tag)
-        assertTrue(chained.alreadyEmitted)
+    fun activeProxyTagIsNotReusedAsTheChainEntry() {
+        val used = hashSetOf<String>()
+        assertEquals("proxy", resolveSharedEntryTag("proxy", used).tag)
+        assertEquals("g-7", resolveSharedEntryTag("g-7", used).tag)
     }
 
     @Test
-    fun exitHopIsNotReplacedByAnotherChainsEntry() {
-        val globals = hashMapOf(7L to "自己")
+    fun repeatedEntryTagGetsAUniqueSuffix() {
+        val used = hashSetOf<String>()
+        assertEquals("g-9", resolveSharedEntryTag("g-9", used).tag)
+        val again = resolveSharedEntryTag("g-9", used)
+        assertEquals("g-9-2", again.tag)
+        assertFalse(again.alreadyEmitted)
+        assertEquals("g-9-3", resolveSharedEntryTag("g-9", used).tag)
+    }
 
-        // Index 0 is the landing profile. It needs its own outbound even when
-        // some other chain already used this id as an entry.
-        val exit = resolveSharedEntryTag(
-            isEntry = false,
-            proposedTag = "c-2-7",
-            proxyId = 7L,
-            globalOutbounds = globals,
-        )
+    @Test
+    fun exitHopKeepsItsOwnTag() {
+        val used = hashSetOf("g-7")
+        val exit = resolveSharedEntryTag("c-2-7", used)
         assertEquals("c-2-7", exit.tag)
         assertFalse(exit.alreadyEmitted)
-        assertEquals("自己", globals[7L])
-    }
-
-    @Test
-    fun firstChainEntryIsEmittedUnderTheProposedTag() {
-        val globals = hashMapOf<Long, String>()
-        val entry = resolveSharedEntryTag(true, "g-9", 9L, globals)
-        assertEquals("g-9", entry.tag)
-        assertFalse(entry.alreadyEmitted)
-        assertEquals("g-9", globals[9L])
-
-        val again = resolveSharedEntryTag(true, "g-9", 9L, globals)
-        assertEquals("g-9", again.tag)
-        assertTrue(again.alreadyEmitted)
     }
 }

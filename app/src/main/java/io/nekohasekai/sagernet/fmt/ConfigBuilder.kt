@@ -81,7 +81,7 @@ fun buildConfig(
 
     val trafficMap = HashMap<String, List<ProxyEntity>>()
     val tagMap = HashMap<Long, String>()
-    val globalOutbounds = HashMap<Long, String>()
+    val usedOutboundTags = HashSet<String>()
     val selectorNames = ArrayList<String>()
     val group = SagerDatabase.groupDao.getById(proxy.groupId)
 
@@ -280,12 +280,8 @@ fun buildConfig(
                 // profile0 (out)           tag (chainTag)-(id) / single: "proxy"
                 var tagOut = "$chainTag-${proxyEntity.id}"
 
-                // needGlobal: can only contain one?
-                var needGlobal = false
-
-                // first profile set as global
+                // Entry hop (closest to the device) dials out directly.
                 if (index == profileList.lastIndex) {
-                    needGlobal = true
                     tagOut = "g-" + proxyEntity.id
                     bypassDNSBeans += proxyEntity.requireBean()
                 }
@@ -300,12 +296,10 @@ fun buildConfig(
                     tagOut = selectorName(bean.displayName())
                 }
 
-                // Share the entry hop before wiring detour. Otherwise a chain that
-                // reuses a node already selected on its own points at a tag that
-                // is never added, and sing-box reports a missing dependency.
-                val sharedEntry = resolveSharedEntryTag(
-                    needGlobal, tagOut, proxyEntity.id, globalOutbounds
-                )
+                // Always emit this hop under tagOut. Reusing an earlier tag (a
+                // selector display name, or "proxy") leaves detour aimed at an
+                // outbound that is not in the config.
+                val sharedEntry = resolveSharedEntryTag(tagOut, usedOutboundTags)
                 tagOut = sharedEntry.tag
 
                 // chain rules
@@ -323,8 +317,6 @@ fun buildConfig(
                     // index == 0 means last profile in chain / not chain
                     chainTagOut = tagOut
                 }
-
-                if (sharedEntry.alreadyEmitted) return@forEachIndexed
 
                 if (proxyEntity.needExternal()) { // externel outbound
                     val localPort = mkPort()
