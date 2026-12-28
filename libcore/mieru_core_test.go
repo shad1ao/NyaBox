@@ -13,8 +13,8 @@ import (
 )
 
 func TestEmbeddedCoreIsMbox(t *testing.T) {
-	if constant.Version != "1.12.23-m.3.28.0" {
-		t.Fatalf("core version = %q, want mbox v1.12.23-m.3.28.0", constant.Version)
+	if constant.Version != "1.14.9" {
+		t.Fatalf("core version = %q, want mbox v1.14.9", constant.Version)
 	}
 	if _, ok := nekoboxAndroidOutboundRegistry().CreateOptions(constant.TypeMieru); !ok {
 		t.Fatal("mieru outbound is not registered on the embedded core")

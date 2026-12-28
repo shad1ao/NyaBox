@@ -60,7 +60,7 @@ GOMOBILE_TARGET=android/arm64 bash buildScript/lib/core/build.sh
 
 内核：
 
-- [enfein/mbox](https://github.com/enfein/mbox) `v1.12.23-m.3.28.0`
+- [enfein/mbox](https://github.com/enfein/mbox) `v1.14.9`
 - [enfein/mieru](https://github.com/enfein/mieru)
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
 

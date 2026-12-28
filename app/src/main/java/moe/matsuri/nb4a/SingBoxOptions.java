@@ -113,6 +113,8 @@ public class SingBoxOptions {
 
         public List<SingBoxOption> outbounds;
 
+        public List<SingBoxOption> endpoints;
+
         public RouteOptions route;
 
         public ExperimentalOptions experimental;
@@ -330,6 +332,20 @@ public class SingBoxOptions {
     public static class DNSServerOptions extends SingBoxOption {
 
         public String tag;
+
+        public String type;
+
+        public String server;
+
+        public Integer server_port;
+
+        public String path;
+
+        public String domain_resolver;
+
+        public String inet4_range;
+
+        public String inet6_range;
 
         public String address;
 
@@ -1062,6 +1078,8 @@ public class SingBoxOptions {
         public String default_interface;
 
         public Integer default_mark;
+
+        public String default_domain_resolver;
 
     }
 
@@ -2785,6 +2803,10 @@ public class SingBoxOptions {
 
         // End of public ServerOptions ;
 
+        public String address;
+
+        public Integer port;
+
         public String public_key;
 
         public String pre_shared_key;
@@ -2792,8 +2814,26 @@ public class SingBoxOptions {
         // Generate note: Listable
         public List<String> allowed_ips;
 
-        // Generate note: Base64 String
-        public String reserved;
+        // Generate note: Listable
+        public List<Integer> reserved;
+
+    }
+
+    public static class Endpoint_WireGuardOptions extends SingBoxOption {
+
+        public String type;
+
+        public String tag;
+
+        public String detour;
+
+        public Integer mtu;
+
+        public List<String> address;
+
+        public String private_key;
+
+        public List<WireGuardPeer> peers;
 
     }
 
@@ -2802,6 +2842,9 @@ public class SingBoxOptions {
         public String interface_name;
 
         public Integer mtu;
+
+        // Generate note: Listable
+        public List<String> address;
 
         // Generate note: Listable
         public List<String> inet4_address;
@@ -4480,6 +4523,10 @@ public class SingBoxOptions {
 
         public String outbound;
 
+        public String server;
+
+        public String strategy;
+
     }
 
     public static class DNSRule_DefaultOptions extends DNSRule {
@@ -4553,6 +4600,10 @@ public class SingBoxOptions {
         public Boolean invert;
 
         public String server;
+
+        public String action;
+
+        public String rcode;
 
         public Boolean disable_cache;
 

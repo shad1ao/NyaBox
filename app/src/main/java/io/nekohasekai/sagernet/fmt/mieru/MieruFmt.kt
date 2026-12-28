@@ -30,7 +30,7 @@ import java.util.Base64
 /**
  * Official mieru share links, from `mieru export config` / `mieru export config simple`.
  *
- * Spec and encoder: https://github.com/enfein/mieru/blob/v3.28.0/pkg/appctl/url.go
+ * Spec and encoder: https://github.com/enfein/mieru/blob/v3.41.0/pkg/appctl/url.go
  * Human-readable description: https://github.com/enfein/mieru/blob/main/docs/client-install.md#sharing-client-settings
  * mihomo splits one simple link into one proxy per port binding:
  * https://github.com/MetaCubeX/mihomo/pull/2657
@@ -93,9 +93,9 @@ fun MieruBean.toMierusLink(): String {
  * Editor rules for the Mieru settings screen.
  *
  * mita stores `users.name` and `users.password` as independent fields
- * (https://github.com/enfein/mieru/blob/v3.28.0/docs/server-install.zh_CN.md).
+ * (https://github.com/enfein/mieru/blob/v3.41.0/docs/server-install.zh_CN.md).
  * The client profile does the same for `user.name` and `user.password`
- * (https://github.com/enfein/mieru/blob/v3.28.0/docs/client-install.zh_CN.md).
+ * (https://github.com/enfein/mieru/blob/v3.41.0/docs/client-install.zh_CN.md).
  * The settings screen stores each field as entered. Saving the settings screen
  * stores the display name as the share-link `profile`. An imported bean keeps
  * its stored profile until that save, so an unedited config still exports the

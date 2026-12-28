@@ -26,6 +26,39 @@ fun genReserved(anyStr: String): String {
     }
 }
 
+fun buildSingBoxEndpointWireguardBean(bean: WireGuardBean): SingBoxOptions.Endpoint_WireGuardOptions {
+    return SingBoxOptions.Endpoint_WireGuardOptions().apply {
+        type = "wireguard"
+        address = bean.localAddress.listByLineOrComma()
+        private_key = bean.privateKey
+        mtu = bean.mtu
+        peers = listOf(SingBoxOptions.WireGuardPeer().apply {
+            address = bean.serverAddress
+            port = bean.serverPort
+            public_key = bean.peerPublicKey
+            if (bean.peerPreSharedKey.isNotBlank()) pre_shared_key = bean.peerPreSharedKey
+            allowed_ips = listOf("0.0.0.0/0", "::/0")
+            reservedBytes(bean.reserved)?.let { reserved = it }
+        })
+    }
+}
+
+private fun reservedBytes(raw: String): List<Int>? {
+    if (raw.isBlank()) return null
+    val normalized = genReserved(raw)
+    val parts = normalized.listByLineOrComma()
+    if (parts.size == 3) {
+        val numbers = parts.map { it.replace("[", "").replace("]", "").trim().toIntOrNull() }
+        if (numbers.all { it != null && it in 0..255 }) return numbers.map { it!! }
+    }
+    return try {
+        val decoded = Util.b64Decode(normalized)
+        if (decoded.size == 3) decoded.map { it.toInt() and 0xff } else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
 fun buildSingBoxOutboundWireguardBean(bean: WireGuardBean): SingBoxOptions.Outbound_WireGuardOptions {
     return SingBoxOptions.Outbound_WireGuardOptions().apply {
         type = "wireguard"
@@ -36,6 +69,5 @@ fun buildSingBoxOutboundWireguardBean(bean: WireGuardBean): SingBoxOptions.Outbo
         peer_public_key = bean.peerPublicKey
         pre_shared_key = bean.peerPreSharedKey
         mtu = bean.mtu
-        if (bean.reserved.isNotBlank()) reserved = genReserved(bean.reserved)
     }
 }

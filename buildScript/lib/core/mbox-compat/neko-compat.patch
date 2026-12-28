@@ -1,23 +1,19 @@
 diff --git a/box.go b/box.go
-index 8a38f6a..8497585 100644
+index 7d77557..0b5d896 100644
 --- a/box.go
 +++ b/box.go
-@@ -130,10 +130,13 @@ func New(options Options) (*Box, error) {
+@@ -151,7 +151,10 @@ func New(options Options) (*Box, error) {
  	var needCacheFile bool
  	var needClashAPI bool
  	var needV2RayAPI bool
 -	if experimentalOptions.CacheFile != nil && experimentalOptions.CacheFile.Enabled || options.PlatformLogWriter != nil {
-+	// NekoBox passes PlatformLogWriter without enabling the cache file or
-+	// Clash API. Upstream turns both on whenever that writer is set, which
-+	// starts services this app does not configure.
++	// NekoBox passes PlatformLogWriter without enabling the cache file.
++	// Upstream turns the cache file on whenever that writer is set, which
++	// starts a service this app does not configure.
 +	if experimentalOptions.CacheFile != nil && experimentalOptions.CacheFile.Enabled {
  		needCacheFile = true
  	}
--	if experimentalOptions.ClashAPI != nil || options.PlatformLogWriter != nil {
-+	if experimentalOptions.ClashAPI != nil {
- 		needClashAPI = true
- 	}
- 	if experimentalOptions.V2RayAPI != nil && experimentalOptions.V2RayAPI.Listen != "" {
+ 	if experimentalOptions.ClashAPI != nil {
 diff --git a/boxapi/go_http.go b/boxapi/go_http.go
 new file mode 100644
 index 0000000..3cba5eb
@@ -123,10 +119,10 @@ index 0000000..a97e0af
 +}
 diff --git a/boxapi/v2ray_stats_service.go b/boxapi/v2ray_stats_service.go
 new file mode 100644
-index 0000000..3e96f42
+index 0000000..65fbab8
 --- /dev/null
 +++ b/boxapi/v2ray_stats_service.go
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,152 @@
 +package boxapi
 +
 +import (
@@ -138,6 +134,7 @@ index 0000000..3e96f42
 +
 +	"github.com/sagernet/sing-box/adapter"
 +	"github.com/sagernet/sing-box/option"
++	tun "github.com/sagernet/sing-tun"
 +	"github.com/sagernet/sing/common/bufio"
 +	E "github.com/sagernet/sing/common/exceptions"
 +	N "github.com/sagernet/sing/common/network"
@@ -215,6 +212,10 @@ index 0000000..3e96f42
 +	return conn
 +}
 +
++func (s *SbStatsService) RoutedFlow(ctx context.Context, metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound) tun.FlowTracker {
++	return nil
++}
++
 +func (s *SbStatsService) RoutedPacketConnection(ctx context.Context, conn N.PacketConn, metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound) N.PacketConn {
 +	inbound := metadata.Inbound
 +	user := metadata.User
@@ -275,11 +276,11 @@ index 0000000..3e96f42
 +	return counter
 +}
 diff --git a/common/dialer/default.go b/common/dialer/default.go
-index 7b7036d..8913bb4 100644
+index e9c2330..921faec 100644
 --- a/common/dialer/default.go
 +++ b/common/dialer/default.go
-@@ -22,6 +22,10 @@ import (
- 	"github.com/sagernet/sing/service"
+@@ -27,6 +27,10 @@ import (
+ 	"github.com/database64128/tfo-go/v2"
  )
  
 +// DoNotSelectInterface skips sing-box network strategy / interface binding.
@@ -287,28 +288,46 @@ index 7b7036d..8913bb4 100644
 +var DoNotSelectInterface = false
 +
  var (
- 	_ ParallelInterfaceDialer = (*DefaultDialer)(nil)
- 	_ WireGuardListener       = (*DefaultDialer)(nil)
-@@ -229,7 +233,7 @@ func (d *DefaultDialer) DialContext(ctx context.Context, network string, address
- 	} else if address.IsFqdn() {
+ 	_ ParallelNetworkDialer = (*DefaultDialer)(nil)
+ 	_ UDPListener           = (*DefaultDialer)(nil)
+@@ -290,7 +294,7 @@ func (d *DefaultDialer) DialContext(ctx context.Context, network string, address
+ 	} else if address.IsDomain() {
  		return nil, E.New("domain not resolved")
  	}
--	if d.networkStrategy == nil {
-+	if DoNotSelectInterface || d.networkStrategy == nil {
- 		return trackConn(listener.ListenNetworkNamespace[net.Conn](d.netns, func() (net.Conn, error) {
- 			switch N.NetworkName(network) {
- 			case N.NetworkUDP:
-@@ -299,7 +303,7 @@ func (d *DefaultDialer) DialParallelInterface(ctx context.Context, network strin
+-	if d.networkStrategy == nil || !d.canUseNetworkStrategy.Load() {
++	if DoNotSelectInterface || d.networkStrategy == nil || !d.canUseNetworkStrategy.Load() {
+ 		if d.netns == "" && address.Addr.Zone() == "" && isLinkScoped(address.Addr) {
+ 			if d.bindInterface != "" {
+ 				address.Addr = address.Addr.WithZone(d.bindInterface)
+@@ -333,7 +337,7 @@ func (d *DefaultDialer) DialParallelNetwork(ctx context.Context, network string,
+ 	if len(destinationAddresses) == 0 {
+ 		destinationAddresses = []netip.Addr{destination.Addr}
+ 	}
+-	if d.networkStrategy == nil || !d.canUseNetworkStrategy.Load() {
++	if DoNotSelectInterface || d.networkStrategy == nil || !d.canUseNetworkStrategy.Load() {
+ 		strategy = nil
+ 	} else if strategy == nil {
+ 		strategy = d.networkStrategy
+@@ -380,7 +384,7 @@ func (d *DefaultDialer) DialParallelNetwork(ctx context.Context, network string,
  }
  
  func (d *DefaultDialer) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
--	if d.networkStrategy == nil {
-+	if DoNotSelectInterface || d.networkStrategy == nil {
- 		return trackPacketConn(listener.ListenNetworkNamespace[net.PacketConn](d.netns, func() (net.PacketConn, error) {
- 			if destination.IsIPv6() {
- 				return d.udpListener.ListenPacket(ctx, N.NetworkUDP, d.udpAddr6)
+-	if d.networkStrategy == nil || !d.canUseNetworkStrategy.Load() {
++	if DoNotSelectInterface || d.networkStrategy == nil || !d.canUseNetworkStrategy.Load() {
+ 		packetConn, err := listener.ListenNetworkNamespace[net.PacketConn](ctx, d.netns, func() (net.PacketConn, error) {
+ 			listenConfig := d.udpListener
+ 			if d.autoDetectBindFunc != nil {
+@@ -436,7 +440,7 @@ func (d *DefaultDialer) ListenSerialNetworkPacket(ctx context.Context, destinati
+ }
+ 
+ func (d *DefaultDialer) listenSerialInterfacePacket(ctx context.Context, destination M.Socksaddr, strategy *C.NetworkStrategy) (net.PacketConn, error) {
+-	if d.networkStrategy == nil || !d.canUseNetworkStrategy.Load() {
++	if DoNotSelectInterface || d.networkStrategy == nil || !d.canUseNetworkStrategy.Load() {
+ 		strategy = nil
+ 	} else if strategy == nil {
+ 		strategy = d.networkStrategy
 diff --git a/constant/version.go b/constant/version.go
-index 5a816a7..2d11c24 100644
+index 5a816a7..f7d0dc3 100644
 --- a/constant/version.go
 +++ b/constant/version.go
 @@ -1,3 +1,7 @@
@@ -316,10 +335,10 @@ index 5a816a7..2d11c24 100644
  
 -var Version = "unknown"
 +// Version identifies the embedded core. NekoBox pins enfein/mbox
-+// v1.12.23-m.3.28.0 (2ced282af6a415fbd4b6cb62aa764e79a2450141)
++// v1.14.9 (4a94ac692ebd54899b768ba744418851fb164092)
 +// and sets this string in the compatibility patch so the runtime
 +// reports mbox rather than an unknown upstream build.
-+var Version = "1.12.23-m.3.28.0"
++var Version = "1.14.9"
 diff --git a/nekoutils/callback.go b/nekoutils/callback.go
 new file mode 100644
 index 0000000..97f5612
@@ -343,7 +362,7 @@ index 0000000..a86df58
 +
 +var GetGeoSiteHeadlessRules func(name string) ([]option.HeadlessRule, error)
 diff --git a/option/mieru.go b/option/mieru.go
-index a9ca4d1..38777e9 100644
+index f583b24..8b4a964 100644
 --- a/option/mieru.go
 +++ b/option/mieru.go
 @@ -11,6 +11,10 @@ type MieruOutboundOptions struct {
@@ -351,28 +370,28 @@ index a9ca4d1..38777e9 100644
  	Multiplexing     string                     `json:"multiplexing,omitempty"`
  	TrafficPattern   string                     `json:"traffic_pattern,omitempty"`
 +	// MTU and HandshakeMode are part of the official mieru profile. Upstream
-+	// mbox 1.12.23 accepts them in the library but does not forward them.
++	// mbox accepts them in the library but does not forward them.
 +	MTU           int32  `json:"mtu,omitempty"`
 +	HandshakeMode string `json:"handshake_mode,omitempty"`
  }
  
  type MieruInboundOptions struct {
 diff --git a/protocol/group/selector.go b/protocol/group/selector.go
-index 439283b..83ff144 100644
+index 6bfd106..b6139af 100644
 --- a/protocol/group/selector.go
 +++ b/protocol/group/selector.go
-@@ -9,6 +9,7 @@ import (
- 	"github.com/sagernet/sing-box/common/interrupt"
+@@ -11,6 +11,7 @@ import (
+ 	"github.com/sagernet/sing-box/common/urltest"
  	C "github.com/sagernet/sing-box/constant"
  	"github.com/sagernet/sing-box/log"
 +	"github.com/sagernet/sing-box/nekoutils"
  	"github.com/sagernet/sing-box/option"
  	"github.com/sagernet/sing/common"
  	E "github.com/sagernet/sing/common/exceptions"
-@@ -135,6 +136,9 @@ func (s *Selector) SelectOutbound(tag string) bool {
- 		}
+@@ -158,6 +159,9 @@ func (s *Selector) SelectOutbound(tag string) bool {
+ 	if s.history != nil {
+ 		s.history.NotifyUpdated()
  	}
- 	s.interruptGroup.Interrupt(s.interruptExternalConnections)
 +	if nekoutils.Selector_OnProxySelected != nil {
 +		nekoutils.Selector_OnProxySelected(s.Tag(), tag)
 +	}
@@ -416,90 +435,12 @@ index d04826f..6b19071 100644
  	if options.TrafficPattern != "" {
  		trafficPattern, err := mierutp.Decode(options.TrafficPattern)
  		if err != nil {
-diff --git a/protocol/tun/fix_gvisor.go b/protocol/tun/fix_gvisor.go
-new file mode 100644
-index 0000000..f0f2ae9
---- /dev/null
-+++ b/protocol/tun/fix_gvisor.go
-@@ -0,0 +1,48 @@
-+//go:build with_gvisor
-+
-+package tun
-+
-+import (
-+	"context"
-+	"net/netip"
-+	"time"
-+	"unsafe"
-+
-+	"github.com/sagernet/gvisor/pkg/tcpip/stack"
-+	tun "github.com/sagernet/sing-tun"
-+	"github.com/sagernet/sing/common/logger"
-+)
-+
-+type gVisor struct {
-+	ctx                  context.Context
-+	tun                  any
-+	inet4LoopbackAddress []netip.Addr
-+	inet6LoopbackAddress []netip.Addr
-+	udpTimeout           time.Duration
-+	broadcastAddr        netip.Addr
-+	handler              any
-+	logger               logger.Logger
-+	stack                *stack.Stack
-+	endpoint             stack.LinkEndpoint
-+}
-+
-+func (t *gVisor) Close() error {
-+	if t.stack == nil {
-+		return nil
-+	}
-+	t.endpoint.(*tun.LinkEndpointFilter).LinkEndpoint.Attach(nil)
-+	t.stack.Close()
-+	for _, endpoint := range t.stack.CleanupEndpoints() {
-+		endpoint.Abort()
-+	}
-+	return nil
-+}
-+
-+func (t *Inbound) fixGvisorClose() {
-+	// 正确的修复方式：修改 sing-tun 里面的 func (w *LinkEndpointFilter) Attach
-+	if gvs, ok := t.tunStack.(*tun.GVisor); ok {
-+		p := (*gVisor)(unsafe.Pointer(gvs))
-+		p.Close()
-+		p.stack = nil // prevent next Close
-+	}
-+}
-diff --git a/protocol/tun/fix_gvisor_stub.go b/protocol/tun/fix_gvisor_stub.go
-new file mode 100644
-index 0000000..f18fa4b
---- /dev/null
-+++ b/protocol/tun/fix_gvisor_stub.go
-@@ -0,0 +1,6 @@
-+//go:build !with_gvisor
-+
-+package tun
-+
-+func (t *Inbound) fixGvisorClose() {
-+}
-diff --git a/protocol/tun/inbound.go b/protocol/tun/inbound.go
-index bfa19ea..82fe918 100644
---- a/protocol/tun/inbound.go
-+++ b/protocol/tun/inbound.go
-@@ -450,6 +450,7 @@ func (t *Inbound) updateRouteAddressSet(it adapter.RuleSet) {
- }
- 
- func (t *Inbound) Close() error {
-+	t.fixGvisorClose()
- 	return common.Close(
- 		t.tunStack,
- 		t.tunIf,
 diff --git a/protocol/vless/outbound.go b/protocol/vless/outbound.go
-index b95a36f..53d8598 100644
+index b3cbaf0..d223267 100644
 --- a/protocol/vless/outbound.go
 +++ b/protocol/vless/outbound.go
-@@ -76,11 +76,18 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
- 			return nil, E.New("unknown packet encoding: ", options.PacketEncoding)
+@@ -95,11 +95,18 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
+ 			return nil, E.New("unknown packet encoding: ", *options.PacketEncoding)
  		}
  	}
 +	// NekoBox enables VLESS mux from the profile editor. XTLS flow cannot be
@@ -519,10 +460,10 @@ index b95a36f..53d8598 100644
  		return nil, err
  	}
 diff --git a/route/rule/rule_set_local.go b/route/rule/rule_set_local.go
-index bda7c5a..c5e4dd7 100644
+index f0aeadb..011d3f5 100644
 --- a/route/rule/rule_set_local.go
 +++ b/route/rule/rule_set_local.go
-@@ -12,6 +12,7 @@ import (
+@@ -10,6 +10,7 @@ import (
  	"github.com/sagernet/sing-box/adapter"
  	"github.com/sagernet/sing-box/common/srs"
  	C "github.com/sagernet/sing-box/constant"
@@ -530,7 +471,7 @@ index bda7c5a..c5e4dd7 100644
  	"github.com/sagernet/sing-box/option"
  	"github.com/sagernet/sing/common"
  	E "github.com/sagernet/sing/common/exceptions"
-@@ -55,6 +56,30 @@ func NewLocalRuleSet(ctx context.Context, logger logger.Logger, options option.R
+@@ -51,6 +52,30 @@ func NewLocalRuleSet(ctx context.Context, logger logger.Logger, tag string, opti
  			return nil, err
  		}
  	} else {
@@ -558,6 +499,6 @@ index bda7c5a..c5e4dd7 100644
 +			}
 +			return ruleSet, nil
 +		}
- 		filePath := filemanager.BasePath(ctx, options.LocalOptions.Path)
+ 		filePath := filemanager.BasePath(ctx, strings.ReplaceAll(options.LocalOptions.Path, C.RuleSetTagPlaceholder, tag))
  		filePath, _ = filepath.Abs(filePath)
- 		err := ruleSet.reloadFile(filePath)
+ 		ruleSet.path = filePath
