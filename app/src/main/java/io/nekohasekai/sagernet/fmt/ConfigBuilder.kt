@@ -738,6 +738,7 @@ fun buildConfig(
     }.let {
         val configMap = it.asMap()
         Util.mergeJSON(configMap, proxy.requireBean().customConfigJson)
+        stripDnsDetourToEmptyDirect(configMap)
         ConfigBuildResult(
             gson.toJson(configMap),
             externalIndexMap,

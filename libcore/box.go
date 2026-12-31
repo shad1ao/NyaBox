@@ -94,7 +94,7 @@ func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *Box
 
 	// parse options
 	var options option.Options
-	err = options.UnmarshalJSONContext(ctx, []byte(config))
+	err = options.UnmarshalJSONContext(ctx, stripDNSDetourToEmptyDirect([]byte(config)))
 	if err != nil {
 		return nil, fmt.Errorf("decode config: %v", err)
 	}
