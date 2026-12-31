@@ -40,13 +40,13 @@ jobs:
             optional: true
             go_test: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/bind-libcore
         with:
           go_target: ${{ matrix.go_target }}
           abi: ${{ matrix.abi }}
           go_test: ${{ matrix.go_test }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: libcore-${{ matrix.abi }}
           path: app/libs/libcore.aar
@@ -76,7 +76,7 @@ jobs:
           - abi: x86_64
             optional: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Require NyaBox signing secrets
         env:
           NYABOX_KEYSTORE_BASE64: ${{ secrets.NYABOX_KEYSTORE_BASE64 }}
@@ -98,7 +98,7 @@ jobs:
             exit 1
           fi
           echo "NYABOX_KEYSTORE_FILE=${keystore}" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: libcore-${{ matrix.abi }}
           path: app/libs
@@ -109,7 +109,7 @@ jobs:
           NYABOX_KEYSTORE_PASSWORD: ${{ secrets.NYABOX_KEYSTORE_PASSWORD }}
           NYABOX_KEY_ALIAS: ${{ secrets.NYABOX_KEY_ALIAS }}
           NYABOX_KEY_PASSWORD: ${{ secrets.NYABOX_KEY_PASSWORD }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: apk-${{ matrix.abi }}
           path: dist-apks/*.apk
@@ -128,11 +128,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: apk-*
           path: artifacts
